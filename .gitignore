@@ -1,0 +1,11 @@
+# Local secrets and exports that still contain credentials
+.env
+*.env
+*credentials*.json
+*_raw.json
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

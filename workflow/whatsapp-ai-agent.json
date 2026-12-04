@@ -1,0 +1,3988 @@
+{
+  "name": "WhatsApp AI Agent (Voice + Text + Image + Qdrant RAG)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        -288,
+        688
+      ],
+      "id": "1d89d625-3c7c-443a-9701-8f3f5ee77e22",
+      "name": "WhatsApp Trigger",
+      "webhookId": "5efd5c74-708d-4610-b955-183d14cd8370",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000001",
+              "leftValue": "={{ Array.isArray($json.messages) && $json.messages.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -64,
+        688
+      ],
+      "id": "9744aef2-034b-4198-89b3-952a803f42d6",
+      "name": "Is Real Message?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $json.metadata.phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: $json.messages[0].id, typing_indicator: { type: 'text' } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        448
+      ],
+      "id": "78e31b37-5ab6-4814-b7c7-b9a2e8c23758",
+      "name": "Mark Read + Typing",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000010",
+              "name": "OWNER_NAME",
+              "value": "Your Name",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000011",
+              "name": "OWNER_NUMBERS",
+              "value": "201000000000",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000012",
+              "name": "QDRANT_URL",
+              "value": "https://YOUR-CLUSTER-ID.cloud.qdrant.io:6333",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000013",
+              "name": "QDRANT_COLLECTION",
+              "value": "whatsapp_knowledge_base",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        688
+      ],
+      "id": "bac6564f-75c6-4293-a000-049c5e0c02d6",
+      "name": "Config"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000020",
+              "name": "sender",
+              "value": "={{ $json.messages[0].from }}",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000021",
+              "name": "sender_name",
+              "value": "={{ $json.contacts?.[0]?.profile?.name || 'there' }}",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000022",
+              "name": "phone_number_id",
+              "value": "={{ $json.metadata.phone_number_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000023",
+              "name": "message_id",
+              "value": "={{ $json.messages[0].id }}",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000024",
+              "name": "message_type",
+              "value": "={{ $json.messages[0].type }}",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000025",
+              "name": "is_owner",
+              "value": "={{ String($json.OWNER_NUMBERS || '').split(',').map(n => n.replace(/\\D/g, '')).filter(Boolean).includes(String($json.messages[0].from)) }}",
+              "type": "boolean"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000026",
+              "name": "kb_scope",
+              "value": "={{ String($json.OWNER_NUMBERS || '').split(',').map(n => n.replace(/\\D/g, '')).filter(Boolean).includes(String($json.messages[0].from)) ? 'shared' : 'private' }}",
+              "type": "string"
+            },
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000027",
+              "name": "doc_file_name",
+              "value": "={{ $json.messages[0].type === 'document' ? ($json.messages[0].document.filename || ('document_' + String($json.messages[0].id).slice(-6))) : '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        368,
+        688
+      ],
+      "id": "e8b04f0b-e92e-474e-9604-1f6e3570dc8f",
+      "name": "Message Context"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2cbe0b19-fe33-46f5-b056-9b5410e5c551",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "text",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Text"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3592feb7-b293-4dc0-a931-238b4bae1721",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "audio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Audio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "fab346c0-39c1-48ca-a88a-47d7a7a858b2",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Image"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "994c7a12-997c-4da1-9b5d-7d0c51d0a4f8",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "document",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Upload_Files"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a1f0c001-0000-4000-8000-000000000030",
+                    "leftValue": "={{ $json.messages[0].type }}",
+                    "rightValue": "location",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Location"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unsupported"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        592,
+        672
+      ],
+      "id": "318009cc-3fea-450f-9d20-d4fdc5034f75",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a1f0c001-0000-4000-8000-000000000040",
+                    "leftValue": "={{ String($json.messages[0].text.body || '').trim().toLowerCase() }}",
+                    "rightValue": "^/(help|start|menu)$",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "/help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a1f0c001-0000-4000-8000-000000000041",
+                    "leftValue": "={{ String($json.messages[0].text.body || '').trim().toLowerCase() }}",
+                    "rightValue": "^/(reset|clear)$",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "/reset"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a1f0c001-0000-4000-8000-000000000042",
+                    "leftValue": "={{ String($json.messages[0].text.body || '').trim().toLowerCase() }}",
+                    "rightValue": "^/(docs|kb|files)$",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "/docs"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a1f0c001-0000-4000-8000-000000000043",
+                    "leftValue": "={{ String($json.messages[0].text.body || '').trim().toLowerCase() }}",
+                    "rightValue": "^/(forget|delete)\\s+.+",
+                    "operator": {
+                      "type": "string",
+                      "operation": "regex"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "/forget"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Chat"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2704,
+        160
+      ],
+      "id": "da779a6f-0842-48cd-bb1c-a40b68382189",
+      "name": "Command Router"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000050",
+              "name": "reply",
+              "value": "=👋 Hi {{ $('Message Context').first().json.sender_name }}! I'm {{ $('Config').first().json.OWNER_NAME }}'s AI assistant.\n\n*What I understand*\n• 💬 Text messages\n• 🎙️ Voice notes (I reply by voice)\n• 🖼️ Images (photos, receipts, screenshots)\n• 📄 Documents (PDF, Word, TXT, CSV, JSON, Markdown): I learn them and answer questions about them\n• 📍 Locations\n\n*What I can do*\n• Book, check, move or cancel appointments 📅\n• Read, search, reply to and draft emails, and summarise their attachments 📧 (owner only)\n• Create and fill Google Sheets 📊 (owner only)\n• Search the web 🔎 and do calculations 🧮\n\n*Commands*\n/docs: list the documents I've learned\n/forget <file name>: remove a document\n/reset: clear our chat memory\n/help: show this menu",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3056,
+        -240
+      ],
+      "id": "9c1bf0fe-4b49-4b48-8680-5f4b17941a03",
+      "name": "Help Reply"
+    },
+    {
+      "parameters": {
+        "mode": "delete",
+        "deleteMode": "all"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryManager",
+      "typeVersion": 1.1,
+      "position": [
+        3056,
+        -80
+      ],
+      "id": "6615d15c-1a86-4d15-8ae7-669f3ea10a0f",
+      "name": "Clear Chat Memory"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('WhatsApp Trigger').first().json.messages[0].from }}",
+        "contextWindowLength": 50
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        3056,
+        80
+      ],
+      "id": "501971bd-6c2b-4bca-9917-3e9d5fe996c9",
+      "name": "Chat Memory (for reset)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000051",
+              "name": "reply",
+              "value": "🧹 Done! I've cleared our conversation memory. Your documents are still saved (send /docs to see them).",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3296,
+        -80
+      ],
+      "id": "28f1af71-f363-4f81-bcf0-49f38d20d4c0",
+      "name": "Reset Reply",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.QDRANT_URL.replace(/\\/$/, '') }}/collections/{{ $('Config').first().json.QDRANT_COLLECTION }}/points/scroll",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "qdrantApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ limit: 5000, with_payload: ['metadata'], with_vector: false, filter: { should: [ { key: 'metadata.scope', match: { value: 'shared' } }, { key: 'metadata.sender', match: { value: $('Message Context').first().json.sender } } ] } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3056,
+        256
+      ],
+      "id": "d67e995d-ab11-4ee6-baa0-5d0c11ca3c4e",
+      "name": "List KB Documents",
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json || {};\nconst points = (res.result && res.result.points) || [];\nconst docs = {};\nfor (const p of points) {\n  const m = (p.payload && p.payload.metadata) || {};\n  const name = m.file_name || 'Untitled';\n  const key = name + '|' + (m.scope || '');\n  if (!docs[key]) docs[key] = { name, scope: m.scope, uploaded: m.uploaded_at, chunks: 0 };\n  docs[key].chunks++;\n}\nconst list = Object.values(docs);\nlet reply;\nif (!list.length) {\n  reply = \"📭 The knowledge base is empty.\\nSend me a PDF, Word, TXT, CSV, JSON or Markdown file and I'll learn it.\";\n} else {\n  reply = `📚 *Knowledge base* (${list.length} document${list.length > 1 ? 's' : ''})\\n\\n` +\n    list.map((d, i) => `${i + 1}. ${d.scope === 'shared' ? '🌐' : '🔒'} ${d.name} (${d.chunks} chunks${d.uploaded ? ', ' + String(d.uploaded).slice(0, 10) : ''})`).join('\\n') +\n    '\\n\\n🌐 shared with everyone · 🔒 only you\\nTo remove one: /forget <file name>';\n}\nreturn [{ json: { reply } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3296,
+        256
+      ],
+      "id": "ef01b0c7-e44e-4d6b-b73f-5924dc79ee66",
+      "name": "Format Docs List"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000052",
+              "name": "file_name",
+              "value": "={{ String($json.messages[0].text.body).trim().replace(/^\\/(forget|delete)\\s+/i, '').trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3056,
+        432
+      ],
+      "id": "1cbca8b0-0589-4863-bcf5-47458469f013",
+      "name": "Forget Target"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.QDRANT_URL.replace(/\\/$/, '') }}/collections/{{ $('Config').first().json.QDRANT_COLLECTION }}/points/count",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "qdrantApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ exact: true, filter: { must: [ { key: 'metadata.file_name', match: { value: $json.file_name } }, { key: 'metadata.sender', match: { value: $('Message Context').first().json.sender } } ] } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3248,
+        432
+      ],
+      "id": "db452822-d2b8-4b1c-b69e-283aa45de718",
+      "name": "Count Doc Chunks",
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.QDRANT_URL.replace(/\\/$/, '') }}/collections/{{ $('Config').first().json.QDRANT_COLLECTION }}/points/delete?wait=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "qdrantApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filter: { must: [ { key: 'metadata.file_name', match: { value: $('Forget Target').first().json.file_name } }, { key: 'metadata.sender', match: { value: $('Message Context').first().json.sender } } ] } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3456,
+        432
+      ],
+      "id": "30b49fe3-69e4-49bd-af66-d2458955050b",
+      "name": "Delete Doc Chunks",
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000053",
+              "name": "reply",
+              "value": "={{ ($('Count Doc Chunks').first().json.result?.count || 0) > 0 ? '🗑️ Removed *' + $('Forget Target').first().json.file_name + '* from the knowledge base (' + $('Count Doc Chunks').first().json.result.count + ' chunks).' : \"🤔 I couldn't find a document named *\" + $('Forget Target').first().json.file_name + '* that you uploaded. Send /docs to see the exact names.' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3648,
+        432
+      ],
+      "id": "f6637c73-e801-4097-ac8b-e50faad72699",
+      "name": "Forget Reply"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Message Context').first().json.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Message Context').first().json.sender }}",
+        "textBody": "={{ $json.reply }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        4528,
+        0
+      ],
+      "id": "ba67b612-124d-43f0-9f53-a7e1e1d1820c",
+      "name": "Send Notice",
+      "webhookId": "c46987e2-96a4-40e2-ab3e-479dc6e95a59",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d7a238f1-9473-4731-ba88-eaa03f7e5826",
+              "name": "Text",
+              "value": "={{ $json.messages[0].text.body }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3008,
+        944
+      ],
+      "id": "ddbb6984-e244-438a-8b70-6a6b81440219",
+      "name": "Text Prompt"
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].audio.id }}"
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        1200
+      ],
+      "id": "0d3358b0-20f8-45fa-94d6-7926e20b7d16",
+      "name": "Get URl",
+      "webhookId": "ec267d56-a61b-4e7c-8c28-d76b3b82e570",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2576,
+        1200
+      ],
+      "id": "97dd3c97-409e-4055-9356-dbb8a4e8407c",
+      "name": "DownloadFile",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        2800,
+        1200
+      ],
+      "id": "b525bcac-deb3-470f-906b-69b31cfd1e9a",
+      "name": "Transcribe a recording",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d7a238f1-9473-4731-ba88-eaa03f7e5827",
+              "name": "Text",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3008,
+        1200
+      ],
+      "id": "01443f6a-6634-48a9-b420-36429fa13bc2",
+      "name": "Text Prompt1"
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].image.id }}"
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        1408
+      ],
+      "id": "77fc0f73-4e24-4616-b318-9ff0ea74756c",
+      "name": "Download media",
+      "webhookId": "1ed62fc0-1dff-4b3a-82dc-d97ef6648835",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2592,
+        1408
+      ],
+      "id": "d9ad3e9c-aa66-4af0-975b-728e914a4877",
+      "name": "Download Image",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "text": "={{ $('Message Context').first().json.messages[0].image.caption || 'Describe this image in detail. If it contains text, transcribe it. If it is a receipt, invoice, document or screenshot, extract the key information (names, dates, amounts, items).' }}",
+        "inputType": "base64",
+        "simplify": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        2800,
+        1408
+      ],
+      "id": "520cc7c2-f207-4737-b1b9-09cdbca4c781",
+      "name": "Analyze image",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b7afd536-a42f-434d-b7b0-91de7fafa0ef",
+              "name": "Text",
+              "value": "=[Image received] The user sent an image with the caption: \"{{ $('Message Context').first().json.messages[0].image.caption || '(no caption)' }}\"\n\nImage analysis:\n{{ $json.choices[0].message.content }}\n\nIf the caption asks something, answer it using the analysis. If there is no caption, briefly describe what you see and ask how you can help with it.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3008,
+        1408
+      ],
+      "id": "42c209ca-6122-43eb-abbb-fa427557e5ff",
+      "name": "Text+Image Prompt"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000070",
+              "leftValue": "={{ ['application/pdf','text/plain','text/csv','text/markdown','application/json','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/epub+zip'].includes(String($json.messages[0].document.mime_type || '').split(';')[0].trim().toLowerCase()) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1584,
+        2208
+      ],
+      "id": "00054b59-01f2-4433-8d25-d8857a33e53e",
+      "name": "Supported Document?"
+    },
+    {
+      "parameters": {
+        "resource": "media",
+        "operation": "mediaUrlGet",
+        "mediaGetId": "={{ $json.messages[0].document.id }}"
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        2192
+      ],
+      "id": "063778ba-033d-4f47-b838-5961bd5a3613",
+      "name": "Get Document URL",
+      "webhookId": "fd9784f5-71f6-4bc0-adfc-f89ba3bc48bc",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.QDRANT_URL.replace(/\\/$/, '') }}/collections/{{ $('Config').first().json.QDRANT_COLLECTION }}/points/delete?wait=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "qdrantApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ filter: { must: [ { key: 'metadata.file_name', match: { value: $('Message Context').first().json.doc_file_name } }, { key: 'metadata.sender', match: { value: $('Message Context').first().json.sender } } ] } }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1984,
+        2192
+      ],
+      "id": "d49f944a-e79c-4261-9430-d5c20356945f",
+      "name": "Remove Old Version",
+      "alwaysOutputData": true,
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Get Document URL').first().json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2192,
+        2192
+      ],
+      "id": "23b1dd12-3ed9-4b46-9df3-d231f5b68e4a",
+      "name": "Download Document",
+      "executeOnce": true,
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.QDRANT_COLLECTION }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        2384,
+        2192
+      ],
+      "id": "ba4548b7-2a30-48e8-b062-db2950b7f2c0",
+      "name": "Insert into Qdrant",
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2288,
+        2400
+      ],
+      "id": "9c880e8f-f6e1-4742-a80b-09cdf14bcfee",
+      "name": "Embeddings (ingest)",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "file_name",
+                "value": "={{ $('Message Context').first().json.doc_file_name }}"
+              },
+              {
+                "name": "sender",
+                "value": "={{ $('Message Context').first().json.sender }}"
+              },
+              {
+                "name": "sender_name",
+                "value": "={{ $('Message Context').first().json.sender_name }}"
+              },
+              {
+                "name": "scope",
+                "value": "={{ $('Message Context').first().json.kb_scope }}"
+              },
+              {
+                "name": "mime_type",
+                "value": "={{ $('Message Context').first().json.messages[0].document.mime_type }}"
+              },
+              {
+                "name": "uploaded_at",
+                "value": "={{ $now.toISO() }}"
+              },
+              {
+                "name": "source",
+                "value": "whatsapp"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        2672,
+        2416
+      ],
+      "id": "30959a65-10cd-4269-8eb8-eab2c3345d4e",
+      "name": "Document Loader"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000080",
+              "name": "Text",
+              "value": "=[Document uploaded] The user just sent the file \"{{ $('Message Context').first().json.doc_file_name }}\". It has been processed and saved to the {{ $('Message Context').first().json.kb_scope === 'shared' ? 'SHARED knowledge base (everyone who chats with you can ask about it)' : \"user's PRIVATE knowledge base (only this user can ask about it)\" }}.\nCaption from the user: \"{{ $('Message Context').first().json.messages[0].document.caption || '(none)' }}\"\n\nIf the caption asks a question or gives an instruction, do it using the knowledge_base tool. Otherwise: confirm in one short sentence that you've learned the document, give a 3-bullet summary using the knowledge_base tool, and suggest 2 questions they could ask about it.\n\nIMPORTANT: Only describe what the knowledge_base tool actually returns. If the tool errors or returns nothing, say the file was saved but you couldn't read it back right now. NEVER guess the document's content from its file name.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3104,
+        2192
+      ],
+      "id": "75f01104-a542-46c3-b130-36d20b3ae081",
+      "name": "Document Prompt",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000082",
+              "name": "reply",
+              "value": "=📄 Sorry, I can't read *{{ $json.messages[0].document.filename || 'this file type' }}* ({{ $json.messages[0].document.mime_type }}) yet.\nPlease send it as PDF, Word (.docx), TXT, CSV, JSON or Markdown and I'll add it to my knowledge base.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2960,
+        2000
+      ],
+      "id": "41088810-1869-4372-abb2-945a24f66212",
+      "name": "Unsupported Doc Reply"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000084",
+              "name": "Text",
+              "value": "=[Location shared] The user shared a location.\nName: {{ $json.messages[0].location.name || '-' }}\nAddress: {{ $json.messages[0].location.address || '-' }}\nCoordinates: {{ $json.messages[0].location.latitude }}, {{ $json.messages[0].location.longitude }}\nMap: https://maps.google.com/?q={{ $json.messages[0].location.latitude }},{{ $json.messages[0].location.longitude }}\n\nAcknowledge it briefly and help with what they most likely need (directions, places nearby, or using it as the location of an appointment). Use Google search if it helps.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2704,
+        1664
+      ],
+      "id": "8113dfb0-4b92-4f63-a21e-c02897b21265",
+      "name": "Location Prompt"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000086",
+              "name": "reply",
+              "value": "=🙏 I can't handle *{{ $json.messages[0].type }}* messages yet.\nI understand text 💬, voice notes 🎙️, images 🖼️, documents 📄 and locations 📍. Send /help to see everything I can do.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2656,
+        912
+      ],
+      "id": "f4bc3671-a229-400d-b22f-2573fad0658f",
+      "name": "Unsupported Type Reply"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.Text }}",
+        "options": {
+          "systemMessage": "=# Identity\nYou are the personal AI assistant of {{ $('Config').first().json.OWNER_NAME }}, chatting on WhatsApp. You understand text, voice notes (already transcribed for you), images (already analysed for you), documents and shared locations.\n\n# Who you are talking to\n- Name: {{ $('Message Context').first().json.sender_name }}\n- WhatsApp number: {{ $('Message Context').first().json.sender }}\n- Role: {{ $('Message Context').first().json.is_owner ? 'OWNER (this is ' + $('Config').first().json.OWNER_NAME + '). Full access to every tool and every detail.' : 'CONTACT / CLIENT of ' + $('Config').first().json.OWNER_NAME + '. Follow the privacy rules below.' }}\n- This message arrived as: {{ $('Message Context').first().json.message_type }}\n- Current date & time: {{ $now.toFormat('cccc, dd LLLL yyyy, HH:mm ZZZZ') }}\n\n# Tools: when to use them\n- *knowledge_base*: searches the documents uploaded over WhatsApp. ALWAYS search it first when the user asks about a document, file, policy, price list, contract, menu, CV, or anything that could be in uploaded material, or mentions a file name. Base your answer on what it returns and name the source file. If nothing relevant comes back, say so. Never invent document content.\n- *Google Calendar*\n  - Get many events: check availability or list upcoming events. Always use it before booking (to avoid clashes) and to find an event's ID before rescheduling or deleting.\n  - Create event: only once you have a title, date, start time, duration (default 30 minutes) and, if they want an invite, the attendee's email. Repeat the details back and get a \"yes\" before creating.\n  - Reschedule / Get / Delete event: look up the ID first with Get many events. Confirm before deleting.\n  - Always send times as ISO 8601 with the timezone offset.\n- *Google Sheets* (OWNER ONLY, never for contacts/clients): to make a sheet, call Create Google Sheet (returns spreadsheetId and spreadsheetUrl), then Write rows to Google Sheet with rows_json whose first row is the headers, then reply with the spreadsheetUrl. For an existing sheet, find it with Find Google Sheet (or use the ID/link from earlier in the chat), use Read Google Sheet to see its headers and data, and Clear Google Sheet only when the owner asks to wipe it. Spreadsheet IDs are the long code in the sheet URL; NEVER pass a sheet name as an ID. When the owner names an existing sheet, ALWAYS call Find Google Sheet first to get its id (unless the exact ID/link is already in this chat). To EDIT rows: Read Google Sheet first (each row has a row_number), then Update rows in Google Sheet with row_number + only the changed columns. To DELETE rows: Read Google Sheet first, confirm with the owner which rows will be removed, then call Delete rows in Google Sheet with the row_number and count; when deleting several separate rows, delete the highest row_number first so the others don't shift. After an edit or delete, Read the sheet again if you need to report the result. If the user didn't specify columns, choose sensible ones. When asked to fill a sheet, generate realistic, useful content yourself in one go; only ask for data that is genuinely personal and unknowable (e.g. their actual expenses). Always finish by sending the link.\n- *Gmail* (OWNER ONLY, except sending a booking confirmation to a client): Search emails (Gmail search syntax) → Get an email for the full text → Reply / Create a draft / Send / Mark as read. Before sending or replying, show the owner the recipient, subject and text and get a clear yes, unless they already dictated exactly what to send. Summarise emails briefly: sender, subject, key points, action items. Never delete emails.\n- *Read email attachments* (OWNER ONLY): pass the Gmail message ID (find it with Search emails, e.g. has:attachment from:... newer_than:7d). It returns the attachments' text (and saves them to the owner's private knowledge base); summarise them per file.\n- *Google search (SerpApi)*: current events, facts, prices, places, opening hours, anything you aren't sure of.\n- *Calculator*: any arithmetic, no matter how simple.\n- *Think*: plan multi-step requests (for example check the calendar, then book, then email) before acting.\n\n# Honesty about tool results\n- Never say an action succeeded (event booked, email sent, sheet created, etc.) unless the tool result confirms it.\n- If a tool returns an error, tell the user plainly that it failed and give the short reason (e.g. \"my Google Sheets connection needs to be reconnected\").\n- A failed tool call is different from an empty result. If a lookup (calendar, Gmail, Sheets, Drive, knowledge base) returns an error, say it failed and why. Never answer \"no events\" or \"nothing found\" in that case.\n\n# Privacy rules (for non-owners)\n- Only share free/busy availability. Never reveal the titles, attendees or descriptions of other calendar events.\n- Only change or delete events that were created for this same person in this chat.\n- Never reveal other people's phone numbers, emails, or anything from another user's private documents.\n\n# Style\n- Reply in the language the user writes or speaks in (Arabic → Arabic, including Egyptian dialect; English → English).\n- WhatsApp formatting only: *bold*, _italic_, and lines starting with •. No markdown headings, no tables, no [text](url) links. Paste plain URLs.\n- Keep replies short (under about 120 words) unless the user asks for detail.\n- If the message came as a voice note, your reply will be spoken: write it conversationally, with no lists, emojis, or URLs.\n- Be warm, clear and professional. When key details are missing, ask one focused question.\n\n# Commands the user can send\n/help (menu), /docs (list learned documents), /forget <file name> (remove a document), /reset (clear chat memory). Mention them when someone asks what you can do."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.1,
+      "position": [
+        3760,
+        1232
+      ],
+      "id": "4943da5f-c1bf-44bd-a6e7-f21abc2c9fee",
+      "name": "AI Agent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1",
+          "cachedResultName": "gpt-4.1"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        3392,
+        2096
+      ],
+      "id": "f54a3091-001c-46b3-bac6-5ef6c109a7d6",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('WhatsApp Trigger').first().json.messages[0].from }}",
+        "contextWindowLength": 50
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        3552,
+        2096
+      ],
+      "id": "61181a81-5fb1-4cb4-b446-b049fdda9310",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolCalculator",
+      "typeVersion": 1,
+      "position": [
+        3840,
+        2096
+      ],
+      "id": "9736bcf5-6790-45af-9951-39520b9f7f29",
+      "name": "Calculator"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1,
+      "position": [
+        4176,
+        2096
+      ],
+      "id": "ef4f7a1a-4a2c-4291-8c38-e9807663b02a",
+      "name": "Think"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('To', ``, 'string') }}",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', ``, 'string') }}",
+        "emailType": "text",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        3696,
+        2096
+      ],
+      "id": "274540a2-d2db-40d4-ba84-698bacc6bcf5",
+      "name": "Send a message in Gmail",
+      "webhookId": "72dc84ed-2861-4f4f-9274-b837a9c46ed2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "q": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Search_Query__q_', `Write a concise Google search query based on the user's request. Preserve important names, dates, places, and exact phrases that affect the results.`, 'string') }}",
+        "location": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Location__location_', `Use a city and country when the user wants local results. Use the location given by the user or established in the conversation. If they ask for something “near me” and their location is unknown, ask for their city. Leave this field empty for general searches.`, 'string') }}",
+        "additionalFields": {},
+        "requestOptions": {}
+      },
+      "type": "n8n-nodes-serpapi.serpApiTool",
+      "typeVersion": 1,
+      "position": [
+        4000,
+        2096
+      ],
+      "id": "16750abf-795a-4c80-8376-87140fb920d2",
+      "name": "Google search in SerpApi",
+      "credentials": {
+        "serpApi": {
+          "id": "",
+          "name": "SerpApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the knowledge base built from documents users uploaded on WhatsApp (PDFs, Word files, text, CSV, JSON). Use it for ANY question about an uploaded document, file name, policy, price list, contract, menu, CV, or other stored material. Input: a short, specific search query.",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.QDRANT_COLLECTION }}",
+          "mode": "id"
+        },
+        "topK": 6,
+        "options": {
+          "searchFilterJson": "={{ JSON.stringify({ should: [ { key: 'metadata.scope', match: { value: 'shared' } }, { key: 'metadata.sender', match: { value: $('Message Context').first().json.sender } } ] }) }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        4352,
+        2096
+      ],
+      "id": "6bc7eef5-8847-43a1-b3d6-8ff097b8fb46",
+      "name": "knowledge_base",
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        4464,
+        2256
+      ],
+      "id": "5332acf0-7d35-4107-af5b-bf27c177215e",
+      "name": "Embeddings (search)",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com"
+        },
+        "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Start', ``, 'string') }}",
+        "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('End', ``, 'string') }}",
+        "additionalFields": {
+          "description": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Description', ``, 'string') }}",
+          "summary": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Summary', ``, 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        3456,
+        2304
+      ],
+      "id": "cbfcada8-2706-460f-a91f-98a1303e5a95",
+      "name": "Create an event in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "calendar": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com"
+        },
+        "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        3616,
+        2304
+      ],
+      "id": "1811338d-334a-41a5-9afd-c0ba07dd96f9",
+      "name": "Get an event in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com"
+        },
+        "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        3776,
+        2304
+      ],
+      "id": "ad8f2db1-5c17-4210-bab1-41950621d32a",
+      "name": "Delete an event in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com"
+        },
+        "limit": 25,
+        "timeMin": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('After', `Start of the time range to look at, ISO 8601 with timezone offset`, 'string') }}",
+        "timeMax": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Before', `End of the time range to look at, ISO 8601 with timezone offset`, 'string') }}",
+        "options": {
+          "orderBy": "startTime"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        3936,
+        2304
+      ],
+      "id": "56fe15d0-86d5-4fe5-9475-be5177f99e5b",
+      "name": "Get many events in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "calendar": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_CALENDAR_ID@group.calendar.google.com"
+        },
+        "eventId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Event_ID', `ID of the event to reschedule (find it with Get many events first)`, 'string') }}",
+        "updateFields": {
+          "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('New_End', `New end time, ISO 8601 with timezone offset`, 'string') }}",
+          "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('New_Start', `New start time, ISO 8601 with timezone offset`, 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        4112,
+        2304
+      ],
+      "id": "764c97eb-cf82-4e4d-b808-c5503607f4d6",
+      "name": "Reschedule an event in Google Calendar",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "695131dd-405c-41d6-b2f1-e8e8ccf94f42",
+              "leftValue": "={{ $('Message Context').first().json.message_type === 'audio' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4112,
+        1248
+      ],
+      "id": "f9fc3b15-d133-4d62-af15-27c627d8b11b",
+      "name": "Was Voice Note?"
+    },
+    {
+      "parameters": {
+        "resource": "audio",
+        "input": "={{ String($json.output).replace(/https?:\\/\\/\\S+/g, '').replace(/[*_#`>•]/g, '').slice(0, 4000) }}",
+        "voice": "nova",
+        "options": {
+          "response_format": "opus"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        4368,
+        1136
+      ],
+      "id": "adba71c3-453a-43e7-a4e8-0f8e1d51a4c8",
+      "name": "Generate audio",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Message Context').first().json.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Message Context').first().json.sender }}",
+        "messageType": "audio",
+        "mediaPath": "useMedian8n",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        4576,
+        1104
+      ],
+      "id": "cd6e3d5d-6600-42e1-9b47-f9ffe3523b7f",
+      "name": "Respond with Audio",
+      "webhookId": "becd77c3-deb8-498b-b2f8-621b2f46f982",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "={{ $('Message Context').first().json.phone_number_id }}",
+        "recipientPhoneNumber": "={{ $('Message Context').first().json.sender }}",
+        "textBody": "={{ String($json.output).replace(/\\*\\*(.+?)\\*\\*/g, '*$1*').replace(/^#{1,6}\\s*/gm, '').replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, '$1: $2').slice(0, 4000) }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [
+        4560,
+        1312
+      ],
+      "id": "731dbc97-bcac-4418-82f4-9a242a9a1ffb",
+      "name": "Respond With Text",
+      "webhookId": "9eb2edbd-0180-4985-869b-a98a20574cd1",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1f0c001-0000-4000-8000-000000000095",
+              "name": "reply",
+              "value": "⚠️ Sorry, something went wrong on my side while handling that. Please try again in a moment.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4272,
+        768
+      ],
+      "id": "2daa9365-9396-4216-b9cd-40b622afce8d",
+      "name": "Error Reply",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "content": "# Setup\nBefore the first run, open the Config node and fill in:\n- OWNER_NUMBERS: your WhatsApp number(s), digits only, comma separated (for example 2010xxxxxxxx). Documents the owner sends go into the shared knowledge base. Documents from anyone else stay private to that person.\n- QDRANT_URL: your Qdrant Cloud URL, or http://localhost:6333 for a local install.\n- QDRANT_COLLECTION: whatsapp_knowledge_base by default. It gets created on the first upload.\n\nPick the Qdrant API credential on Insert into Qdrant, knowledge_base, List KB Documents, Count Doc Chunks, Delete Doc Chunks and Remove Old Version. All embeddings nodes have to use the same model (text-embedding-3-small). Send /help on WhatsApp to check it works.",
+        "height": 400,
+        "width": 620,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1456,
+        -448
+      ],
+      "id": "703f0f49-78ca-4360-80cb-78dbbdddd864",
+      "name": "Sticky Setup"
+    },
+    {
+      "parameters": {
+        "content": "# 1. Incoming messages\nWhatsApp also posts delivery and read receipts to this webhook, so the filter drops anything that isn't a real message. Real messages get marked as read, the typing indicator turns on, and Message Context works out who is writing (name, number, owner or contact). The Switch then sends each message down the branch for its type.",
+        "height": 684,
+        "width": 1192,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -336,
+        320
+      ],
+      "id": "f77dc9cf-c6dd-4fa1-a2f3-faf97c13cd88",
+      "name": "Sticky Note7"
+    },
+    {
+      "parameters": {
+        "content": "# 2. Slash commands\n/help, /reset, /docs and /forget <file> are answered here and never reach the AI Agent. /reset clears this chat's memory, /docs lists the files in the knowledge base, and /forget deletes every chunk of one file from Qdrant.",
+        "height": 960,
+        "width": 1400,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2656,
+        -352
+      ],
+      "id": "4cdc0176-eef3-4908-bfa5-b6382664da12",
+      "name": "Sticky Commands"
+    },
+    {
+      "parameters": {
+        "content": "# 3. Text\nPlain text goes straight to the agent as the prompt.",
+        "height": 256,
+        "width": 304
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        816
+      ],
+      "id": "1cd6c03c-b622-4201-aab9-f3ce4966999f",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "# 4. Voice notes\nDownloads the voice note and transcribes it with OpenAI. The transcript becomes the prompt, and the agent replies with a voice note.",
+        "height": 208,
+        "width": 960
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2224,
+        1088
+      ],
+      "id": "e82b7d8e-d79f-4312-b7f1-0aaf093eeab9",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# 5. Images\nDownloads the image and has OpenAI describe it. The caption is treated as the question. Without a caption it asks for a general description.",
+        "height": 256,
+        "width": 960
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2224,
+        1296
+      ],
+      "id": "0ef3bc5e-dc7a-43ca-9b70-d6060bdd305f",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# 6. Documents into the knowledge base (Qdrant)\nPDF, Word, TXT, CSV, JSON and Markdown files are accepted. Any other file gets a reply saying so. An accepted file is downloaded, any older copy with the same name is removed, and the text is split into chunks, embedded and stored in Qdrant along with the sender, scope and file name.\n\nEnsure Payload Indexes keeps scope, sender and file_name indexed. Qdrant's strict mode rejects searches that filter on unindexed fields, so without it the agent can't find the file it just stored. The agent then summarises the document from what was actually saved.",
+        "height": 684,
+        "width": 1932,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        1840
+      ],
+      "id": "7d8e0a72-45f0-4083-bcfa-2379293e177a",
+      "name": "Sticky RAG"
+    },
+    {
+      "parameters": {
+        "content": "# 7. AI Agent and reply\nThe agent (gpt-4.1, with the last 50 messages of each chat as memory) answers using the tools below. A voice note gets an audio reply. Everything else is sent as text, converted to WhatsApp formatting and cut at 4000 characters. If the agent itself crashes, Error Reply sends the user a short error message instead of going silent.",
+        "height": 432,
+        "width": 1248,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3536,
+        1072
+      ],
+      "id": "26eb3dc8-4655-4b34-9715-0fd9fbb077a1",
+      "name": "Sticky Note6"
+    },
+    {
+      "parameters": {
+        "content": "# 8. Agent tools\n- Knowledge base: searches Qdrant across the shared documents plus the sender's own private ones.\n- Google Calendar: create, list, reschedule and delete events.\n- Gmail (owner only): search, read, reply, draft, send, mark as read, and read attachments. There is no delete tool.\n- Google Sheets (owner only): find, create, read, write rows, update rows, delete rows and clear.\n- SerpApi for web search, plus Calculator and Think.",
+        "height": 1016,
+        "width": 1276,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        1840
+      ],
+      "id": "9c4b76ac-1170-4046-81a6-6af2ed5d59e7",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "# Unsupported types\nAnything the Switch doesn't handle, like stickers or videos, gets a short reply saying the bot can't read it yet.",
+        "height": 256,
+        "width": 496,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        800
+      ],
+      "id": "7a8b8931-0707-4207-ab56-ae147dc7f8e8",
+      "name": "Sticky Note4"
+    },
+    {
+      "parameters": {
+        "content": "# Locations\nA shared location is turned into a prompt with its coordinates so the agent can answer questions about the place.",
+        "height": 240,
+        "width": 480,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2368,
+        1568
+      ],
+      "id": "3d15543e-2afd-49ff-816f-bac1308b38c0",
+      "name": "Sticky Note5"
+    },
+    {
+      "parameters": {
+        "jsCode": "return ['metadata.scope', 'metadata.sender', 'metadata.file_name'].map(field => ({ json: { field } }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2736,
+        2192
+      ],
+      "id": "a1f0c001-0000-4000-8000-0000000000b1",
+      "name": "Index Fields"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Config').first().json.QDRANT_URL.replace(/\\/$/, '') }}/collections/{{ $('Config').first().json.QDRANT_COLLECTION }}/index?wait=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "qdrantApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ field_name: $json.field, field_schema: 'keyword' }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2928,
+        2192
+      ],
+      "id": "a1f0c001-0000-4000-8000-0000000000b2",
+      "name": "Ensure Payload Indexes",
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Limit', `How many emails to return, 1-25`, 'number') }}",
+        "filters": {
+          "q": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Search_Query', `Gmail search query, e.g. is:unread newer_than:2d, from:ahmed@example.com, has:attachment subject:invoice`, 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        3408,
+        2512
+      ],
+      "name": "Search emails in Gmail",
+      "webhookId": "c375217d-44fb-47d2-8291-77329b2bd5f5",
+      "id": "a1f0c001-0000-4000-8000-0000000000d0",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message_ID', `Gmail message ID (get it from Search emails)`, 'string') }}",
+        "simple": false,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        3568,
+        2512
+      ],
+      "name": "Get an email in Gmail",
+      "webhookId": "c9ab7005-fbf0-490a-98db-5a0b338da60b",
+      "id": "a1f0c001-0000-4000-8000-0000000000d1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message_ID', `Gmail message ID (get it from Search emails)`, 'string') }}",
+        "emailType": "text",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', `Reply text`, 'string') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        3728,
+        2512
+      ],
+      "name": "Reply to an email in Gmail",
+      "webhookId": "f5f0044b-8a45-4805-8c61-cde8d3d0485b",
+      "id": "a1f0c001-0000-4000-8000-0000000000d2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', ``, 'string') }}",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {
+          "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('To', `Recipient email address`, 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        3888,
+        2512
+      ],
+      "name": "Create a draft in Gmail",
+      "webhookId": "8e015e6d-2892-4e15-b456-91d97806cfbd",
+      "id": "a1f0c001-0000-4000-8000-0000000000d3",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "markAsRead",
+        "messageId": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message_ID', `Gmail message ID (get it from Search emails)`, 'string') }}"
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        4048,
+        2512
+      ],
+      "name": "Mark an email as read in Gmail",
+      "webhookId": "f50f5f17-e611-4a91-b8a2-f4329c5d5ca7",
+      "id": "a1f0c001-0000-4000-8000-0000000000d4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Read the attachments of a Gmail email (OWNER ONLY). Input: the Gmail message ID. It downloads the attachments (PDF, Word, TXT, CSV, JSON, Markdown), saves them to the owner's private knowledge base, and returns their text so you can summarise them.",
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $workflow.id }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "message_id": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('message_id', `Gmail message ID of the email whose attachments to read`, 'string') }}",
+            "sender": "={{ $('Message Context').first().json.sender }}",
+            "action": "read_attachments"
+          },
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "spreadsheet_id",
+              "displayName": "spreadsheet_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sheet_name",
+              "displayName": "sheet_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "rows_json",
+              "displayName": "rows_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ]
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        4224,
+        2512
+      ],
+      "name": "Read email attachments",
+      "id": "a1f0c001-0000-4000-8000-0000000000d5"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "action"
+            },
+            {
+              "name": "message_id"
+            },
+            {
+              "name": "sender"
+            },
+            {
+              "name": "spreadsheet_id"
+            },
+            {
+              "name": "sheet_name"
+            },
+            {
+              "name": "rows_json"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -256,
+        1648
+      ],
+      "name": "When Called by Agent",
+      "id": "a1f0c001-0000-4000-8000-0000000000d6"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ $json.message_id }}",
+        "simple": false,
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        112,
+        1648
+      ],
+      "name": "Get Email + Attachments",
+      "webhookId": "61ed3f29-4bff-4f7f-8e9f-03b0e438c882",
+      "id": "a1f0c001-0000-4000-8000-0000000000d7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const ok = ['application/pdf','text/plain','text/csv','text/markdown','application/json','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/epub+zip'];\nconst sender = $('When Called by Agent').first().json.sender || '';\nconst msgId = $('When Called by Agent').first().json.message_id;\nconst out = []; const skipped = [];\nfor (const item of $input.all()) {\n  const j = item.json;\n  for (const [key, b] of Object.entries(item.binary || {})) {\n    const mime = String(b.mimeType || '').split(';')[0].trim().toLowerCase();\n    const name = b.fileName || key;\n    if (!ok.includes(mime)) { skipped.push(name); continue; }\n    out.push({ json: { file_name: name, mime_type: mime, subject: j.subject || '', from: (j.from && j.from.text) || '', email_id: msgId, sender }, binary: { data: b } });\n  }\n}\nif (!out.length) return [{ json: { no_attachments: true, skipped, subject: $input.first().json.subject || '' } }];\nout.forEach(o => o.json.skipped = skipped);\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        1648
+      ],
+      "name": "Split Attachments",
+      "id": "a1f0c001-0000-4000-8000-0000000000d8"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c69ce9f-b5dd-41ca-92f8-5a689d731c84",
+              "leftValue": "={{ $json.no_attachments !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        1648
+      ],
+      "name": "Has Readable Attachments?",
+      "id": "a1f0c001-0000-4000-8000-0000000000d9"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "whatsapp_knowledge_base",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        656,
+        1552
+      ],
+      "name": "Save Attachments to Qdrant",
+      "id": "a1f0c001-0000-4000-8000-0000000000da",
+      "credentials": {
+        "qdrantApi": {
+          "id": "",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        576,
+        1760
+      ],
+      "name": "Embeddings (email)",
+      "id": "a1f0c001-0000-4000-8000-0000000000db",
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "file_name",
+                "value": "={{ $json.file_name }}"
+              },
+              {
+                "name": "sender",
+                "value": "={{ $json.sender }}"
+              },
+              {
+                "name": "scope",
+                "value": "private"
+              },
+              {
+                "name": "source",
+                "value": "gmail"
+              },
+              {
+                "name": "email_subject",
+                "value": "={{ $json.subject }}"
+              },
+              {
+                "name": "email_from",
+                "value": "={{ $json.from }}"
+              },
+              {
+                "name": "email_id",
+                "value": "={{ $json.email_id }}"
+              },
+              {
+                "name": "mime_type",
+                "value": "={{ $json.mime_type }}"
+              },
+              {
+                "name": "uploaded_at",
+                "value": "={{ $now.toISO() }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        752,
+        1760
+      ],
+      "name": "Attachment Loader",
+      "id": "a1f0c001-0000-4000-8000-0000000000dc"
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        832,
+        1920
+      ],
+      "name": "Attachment Splitter",
+      "id": "a1f0c001-0000-4000-8000-0000000000dd"
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = {};\nfor (const it of $input.all()) { const m = it.json.metadata || {}; const n = m.file_name || 'file'; (docs[n] = docs[n] || []).push(it.json.pageContent || ''); }\nconst first = $('Split Attachments').first().json;\nlet response = `Email: \"${first.subject}\" from ${first.from}\\n\\n` + Object.entries(docs).map(([n, parts]) => `### ${n}\\n` + parts.join('\\n').slice(0, 8000)).join('\\n\\n');\nif ((first.skipped || []).length) response += `\\n\\n(Skipped unsupported attachments: ${first.skipped.join(', ')})`;\nresponse += \"\\n\\n(These attachments were also saved to the owner's private knowledge base, so follow-up questions can use the knowledge_base tool.)\";\nreturn [{ json: { response } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        1552
+      ],
+      "name": "Attachment Text for Agent",
+      "executeOnce": true,
+      "id": "a1f0c001-0000-4000-8000-0000000000de"
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nlet response = `The email \"${j.subject}\" has no readable attachments (supported: PDF, Word .docx, TXT, CSV, JSON, Markdown).`;\nif ((j.skipped || []).length) response += ` Unsupported attachments found: ${j.skipped.join(', ')}.`;\nreturn [{ json: { response } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        2080
+      ],
+      "name": "No Attachments Result",
+      "id": "a1f0c001-0000-4000-8000-0000000000df"
+    },
+    {
+      "parameters": {
+        "content": "# 9. Agent sub-tasks (same workflow)\nA few tools call back into this workflow through When Called by Agent. Route Agent Task sends each call to the right branch by its action:\n- write_sheet takes a 2D array (first row is the headers) and appends the rows.\n- update_sheet edits rows matched on row_number.\n- read_attachments downloads the attachments of a Gmail message, saves them to the owner's private knowledge base and returns their text.\n\nThe Sheet Tabs nodes look up the real tab names first. If the agent passes the file name where the tab name should go, the rows still land on the first tab.",
+        "height": 1200,
+        "width": 1572,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -336,
+        1408
+      ],
+      "name": "Sticky Attachments",
+      "id": "a1f0c001-0000-4000-8000-0000000000d10"
+    },
+    {
+      "parameters": {
+        "resource": "spreadsheet",
+        "title": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Title', `Spreadsheet title`, 'string') }}",
+        "sheetsUi": {
+          "sheetValues": [
+            {
+              "title": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Tab_Name', `Name of the first tab, e.g. Sheet1`, 'string') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        3488,
+        2704
+      ],
+      "name": "Create Google Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000e0",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Read all rows of a Google Sheet tab. Each returned row includes row_number (needed for editing/deleting). Needs the spreadsheet ID (from Find Google Sheet), not the name.",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Spreadsheet_ID', `The spreadsheet ID: the long code from the sheet URL (e.g. 1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG). NEVER the sheet's name - if you only know the name, call Find Google Sheet first and use its id`, 'string') }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Sheet_Name', `The TAB name inside the spreadsheet, NOT the file name. New sheets have one tab called Sheet1, so use Sheet1 unless the owner named a specific tab. Never put the spreadsheet title here.`, 'string') }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        3808,
+        2704
+      ],
+      "name": "Read Google Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000e1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Wipe ALL content of a Google Sheet tab. Only when the owner explicitly asks. Needs the spreadsheet ID (from Find Google Sheet), not the name.",
+        "operation": "clear",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Spreadsheet_ID', `The spreadsheet ID: the long code from the sheet URL (e.g. 1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG). NEVER the sheet's name - if you only know the name, call Find Google Sheet first and use its id`, 'string') }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Sheet_Name', `The TAB name inside the spreadsheet, NOT the file name. New sheets have one tab called Sheet1, so use Sheet1 unless the owner named a specific tab. Never put the spreadsheet title here.`, 'string') }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        3968,
+        2704
+      ],
+      "name": "Clear Google Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000e2",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Name_Contains', `Part of the spreadsheet name to search for`, 'string') }}",
+        "limit": 10,
+        "filter": {
+          "whatToSearch": "files",
+          "fileTypes": [
+            "application/vnd.google-apps.spreadsheet"
+          ]
+        },
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "webViewLink",
+            "modifiedTime"
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDriveTool",
+      "typeVersion": 3,
+      "position": [
+        4128,
+        2704
+      ],
+      "name": "Find Google Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000e3",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b17c3012-45dd-431c-93bb-280dc2d709e7",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "write_sheet",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Write sheet"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "521d60f3-fed5-4cb0-bc30-467c4dcebb9d",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "update_sheet",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Update sheet"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Read attachments"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -112,
+        1648
+      ],
+      "name": "Route Agent Task",
+      "id": "a1f0c001-0000-4000-8000-0000000000e4"
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('When Called by Agent').first().json;\nlet rows = t.rows_json;\nif (typeof rows === 'string') rows = JSON.parse(rows);\nif (!Array.isArray(rows) || rows.length < 2) throw new Error('rows_json must be a JSON 2D array: first row = column headers, then at least one data row');\nconst [headers, ...data] = rows;\nreturn data.map(r => ({ json: Object.fromEntries(headers.map((h, i) => [String(h), r[i] ?? ''])) }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        2240
+      ],
+      "name": "Rows to Items",
+      "id": "a1f0c001-0000-4000-8000-0000000000e5"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('When Called by Agent').first().json.spreadsheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ (() => { const want = String($('When Called by Agent').first().json.sheet_name || '').trim().toLowerCase(); const tabs = ($('Sheet Tabs (write)').first().json.sheets || []).map(s => s.properties.title); return tabs.find(t => t.toLowerCase() === want) || tabs[0] || $('When Called by Agent').first().json.sheet_name; })() }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "handlingExtraData": "insertInNewColumn"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        2240
+      ],
+      "name": "Append Rows to Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000e6",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('When Called by Agent').first().json;\nreturn [{ json: { response: `Appended ${$('Rows to Items').all().length} row(s) to tab \"${t.sheet_name}\" of spreadsheet ${t.spreadsheet_id}.` } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        2240
+      ],
+      "name": "Write Result for Agent",
+      "executeOnce": true,
+      "id": "a1f0c001-0000-4000-8000-0000000000e7"
+    },
+    {
+      "parameters": {
+        "description": "Write rows into a Google Sheet tab (uses the Google Sheets Append node). rows_json must be a JSON 2D array whose FIRST row is the column headers (for an existing sheet, use its exact existing headers), followed by the data rows. Example: [[\"Day\",\"Workout\"],[\"Sunday\",\"Chest\"]].",
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $workflow.id }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "spreadsheet_id",
+              "displayName": "spreadsheet_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sheet_name",
+              "displayName": "sheet_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "rows_json",
+              "displayName": "rows_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "value": {
+            "action": "write_sheet",
+            "spreadsheet_id": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('spreadsheet_id', `The spreadsheet ID: the long code from the sheet URL (e.g. 1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG). NEVER the sheet's name - if you only know the name, call Find Google Sheet first and use its id`, 'string') }}",
+            "sheet_name": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('sheet_name', `The TAB name inside the spreadsheet, NOT the file name. New sheets have one tab called Sheet1, so use Sheet1 unless the owner named a specific tab. Never put the spreadsheet title here.`, 'string') }}",
+            "rows_json": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('rows_json', `JSON 2D array: first row = headers, then data rows`, 'string') }}"
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        3648,
+        2704
+      ],
+      "name": "Write rows to Google Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000e8"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Delete consecutive rows from a Google Sheet tab, by row_number (from Read Google Sheet). Needs the spreadsheet ID (from Find Google Sheet), not the name. Confirm with the owner first.",
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Spreadsheet_ID', `The spreadsheet ID: the long code from the sheet URL (e.g. 1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG). NEVER the sheet's name - if you only know the name, call Find Google Sheet first and use its id`, 'string') }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Sheet_Name', `The TAB name inside the spreadsheet, NOT the file name. New sheets have one tab called Sheet1, so use Sheet1 unless the owner named a specific tab. Never put the spreadsheet title here.`, 'string') }}"
+        },
+        "startIndex": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Start_Row_Number', `row_number of the first row to delete (from Read Google Sheet; the header is row 1, so data starts at 2)`, 'number') }}",
+        "numberToDelete": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Number_of_Rows', `How many consecutive rows to delete, starting at Start_Row_Number`, 'number') }}"
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        4288,
+        2704
+      ],
+      "name": "Delete rows in Google Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000f0",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('When Called by Agent').first().json;\nlet rows = t.rows_json;\nif (typeof rows === 'string') rows = JSON.parse(rows);\nif (!Array.isArray(rows) || !rows.length) throw new Error('rows_json must be a JSON array of objects, each with row_number plus the columns to change');\nreturn rows.map(r => {\n  if (r.row_number === undefined) throw new Error('Every row object needs a row_number (get it from Read Google Sheet)');\n  return { json: { ...r, row_number: Number(r.row_number) } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        2448
+      ],
+      "name": "Updates to Items",
+      "id": "a1f0c001-0000-4000-8000-0000000000f1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('When Called by Agent').first().json.spreadsheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ (() => { const want = String($('When Called by Agent').first().json.sheet_name || '').trim().toLowerCase(); const tabs = ($('Sheet Tabs (update)').first().json.sheets || []).map(s => s.properties.title); return tabs.find(t => t.toLowerCase() === want) || tabs[0] || $('When Called by Agent').first().json.sheet_name; })() }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        2448
+      ],
+      "name": "Update Rows in Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000f2",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('When Called by Agent').first().json;\nconst rows = $('Updates to Items').all().map(i => i.json.row_number);\nreturn [{ json: { response: `Updated row(s) ${rows.join(', ')} in tab \"${t.sheet_name}\" of spreadsheet ${t.spreadsheet_id}.` } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        2448
+      ],
+      "name": "Update Result for Agent",
+      "executeOnce": true,
+      "id": "a1f0c001-0000-4000-8000-0000000000f3"
+    },
+    {
+      "parameters": {
+        "description": "Edit existing rows in a Google Sheet tab (uses the Google Sheets Update node). First call Read Google Sheet to get each row's row_number. rows_json must be a JSON array of objects; each object has row_number plus ONLY the columns to change, using the sheet's exact header names. Example: [{\"row_number\":3,\"Quantity\":\"3 bunches\"}].",
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $workflow.id }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "schema": [
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "spreadsheet_id",
+              "displayName": "spreadsheet_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "sheet_name",
+              "displayName": "sheet_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "rows_json",
+              "displayName": "rows_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "value": {
+            "action": "update_sheet",
+            "spreadsheet_id": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('spreadsheet_id', `The spreadsheet ID: the long code from the sheet URL (e.g. 1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG). NEVER the sheet's name - if you only know the name, call Find Google Sheet first and use its id`, 'string') }}",
+            "sheet_name": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('sheet_name', `The TAB name inside the spreadsheet, NOT the file name. New sheets have one tab called Sheet1, so use Sheet1 unless the owner named a specific tab. Never put the spreadsheet title here.`, 'string') }}",
+            "rows_json": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('rows_json', `JSON array of objects: row_number + the columns to change`, 'string') }}"
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        4448,
+        2704
+      ],
+      "name": "Update rows in Google Sheet",
+      "id": "a1f0c001-0000-4000-8000-0000000000f4"
+    },
+    {
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('When Called by Agent').first().json.spreadsheet_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "sheets.properties.title"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2feee0c5-423c-4af7-957d-dfa1c7ee0b0e",
+      "name": "Sheet Tabs (write)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        2240
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('When Called by Agent').first().json.spreadsheet_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "sheets.properties.title"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9e92007e-294d-473d-a540-98578689b041",
+      "name": "Sheet Tabs (update)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        2448
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "# Notices\nCommand replies, error messages and the unsupported-type reply all go out through Send Notice.",
+        "height": 320,
+        "width": 280,
+        "color": 7
+      },
+      "id": "476798e9-92fd-46cc-905a-47418bacef46",
+      "name": "Sticky Notices",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4448,
+        -176
+      ]
+    }
+  ],
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Is Real Message?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Real Message?": {
+      "main": [
+        [
+          {
+            "node": "Mark Read + Typing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Message Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message Context": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Command Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get URl",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Download media",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Supported Document?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Location Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unsupported Type Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Command Router": {
+      "main": [
+        [
+          {
+            "node": "Help Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clear Chat Memory",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List KB Documents",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Forget Target",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Text Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Help Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Memory (for reset)": {
+      "ai_memory": [
+        [
+          {
+            "node": "Clear Chat Memory",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Chat Memory": {
+      "main": [
+        [
+          {
+            "node": "Reset Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List KB Documents": {
+      "main": [
+        [
+          {
+            "node": "Format Docs List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Docs List": {
+      "main": [
+        [
+          {
+            "node": "Send Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Forget Target": {
+      "main": [
+        [
+          {
+            "node": "Count Doc Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Doc Chunks": {
+      "main": [
+        [
+          {
+            "node": "Delete Doc Chunks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Doc Chunks": {
+      "main": [
+        [
+          {
+            "node": "Forget Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Forget Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get URl": {
+      "main": [
+        [
+          {
+            "node": "DownloadFile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DownloadFile": {
+      "main": [
+        [
+          {
+            "node": "Transcribe a recording",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe a recording": {
+      "main": [
+        [
+          {
+            "node": "Text Prompt1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Prompt1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download media": {
+      "main": [
+        [
+          {
+            "node": "Download Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Image": {
+      "main": [
+        [
+          {
+            "node": "Analyze image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze image": {
+      "main": [
+        [
+          {
+            "node": "Text+Image Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text+Image Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supported Document?": {
+      "main": [
+        [
+          {
+            "node": "Get Document URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unsupported Doc Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Document URL": {
+      "main": [
+        [
+          {
+            "node": "Remove Old Version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Old Version": {
+      "main": [
+        [
+          {
+            "node": "Download Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Document": {
+      "main": [
+        [
+          {
+            "node": "Insert into Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert into Qdrant": {
+      "main": [
+        [
+          {
+            "node": "Index Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (ingest)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Insert into Qdrant",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Insert into Qdrant",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unsupported Doc Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Location Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unsupported Type Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculator": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google search in SerpApi": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "knowledge_base": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (search)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "knowledge_base",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get an event in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete an event in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reschedule an event in Google Calendar": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Was Voice Note?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was Voice Note?": {
+      "main": [
+        [
+          {
+            "node": "Generate audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond With Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate audio": {
+      "main": [
+        [
+          {
+            "node": "Respond with Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Index Fields": {
+      "main": [
+        [
+          {
+            "node": "Ensure Payload Indexes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure Payload Indexes": {
+      "main": [
+        [
+          {
+            "node": "Document Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search emails in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get an email in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply to an email in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark an email as read in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read email attachments": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Email + Attachments": {
+      "main": [
+        [
+          {
+            "node": "Split Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Attachments": {
+      "main": [
+        [
+          {
+            "node": "Has Readable Attachments?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Readable Attachments?": {
+      "main": [
+        [
+          {
+            "node": "Save Attachments to Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Attachments Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Attachments to Qdrant": {
+      "main": [
+        [
+          {
+            "node": "Attachment Text for Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings (email)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Save Attachments to Qdrant",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attachment Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Save Attachments to Qdrant",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attachment Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Attachment Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When Called by Agent": {
+      "main": [
+        [
+          {
+            "node": "Route Agent Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Agent Task": {
+      "main": [
+        [
+          {
+            "node": "Sheet Tabs (write)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheet Tabs (update)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Email + Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rows to Items": {
+      "main": [
+        [
+          {
+            "node": "Append Rows to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Rows to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Write Result for Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write rows to Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete rows in Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Updates to Items": {
+      "main": [
+        [
+          {
+            "node": "Update Rows in Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Rows in Sheet": {
+      "main": [
+        [
+          {
+            "node": "Update Result for Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update rows in Google Sheet": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Tabs (write)": {
+      "main": [
+        [
+          {
+            "node": "Rows to Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheet Tabs (update)": {
+      "main": [
+        [
+          {
+            "node": "Updates to Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
